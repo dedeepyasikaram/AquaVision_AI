@@ -1,0 +1,121 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h3 class="fw-bold mb-0">Camera Capture & Water Clarity Prediction</h3>
+  <a href="{% url 'water_quality:user_dashboard' %}" class="btn btn-outline-primary btn-sm">Back to Dashboard</a>
+</div>
+
+<div class="card p-4">
+  <form action="{% url 'water_quality:predict' %}" method="POST" enctype="multipart/form-data">
+    {% csrf_token %}
+    <div class="mb-3 p-3 bg-light rounded border">
+      <label class="fw-bold d-block mb-2">Webcam Image Capture (Auto-Saved to History)</label>
+      <video id="predWebcam" width="100%" height="220" autoplay playsinline class="rounded bg-dark mb-2"></video>
+      <canvas id="predCanvas" width="320" height="240" class="d-none"></canvas>
+      <input type="hidden" name="webcam_image_data" id="pred_webcam_image_data">
+      <input type="hidden" name="pre_saved_image" id="pred_pre_saved_image">
+      <div class="d-flex gap-2 align-items-center">
+        <button type="button" class="btn btn-sm btn-outline-primary" onclick="startPredCam()">Start Webcam</button>
+        <button type="button" class="btn btn-sm btn-success" onclick="snapPredPhoto()">Capture Image</button>
+        <span id="predSnapMsg" class="text-success small"></span>
+      </div>
+    </div>
+
+    <div class="mb-3">
+      <label class="fw-bold">Water_Image (Upload Water Image)</label>
+      <input type="file" id="predWaterImage" name="Water_Image" accept="image/*" class="form-control">
+      <div id="predUploadMsg" class="text-success small mt-1"></div>
+    </div>
+
+    <div class="row g-2 mb-3">
+      <div class="col-md-4">
+        <label>Area Type</label>
+        <select name="area_type" class="form-select">
+          <option value="Village">Village</option>
+          <option value="Street">Street</option>
+          <option value="District">District</option>
+          <option value="State">State</option>
+          <option value="Lake">Lake</option>
+        </select>
+      </div>
+      <div class="col-md-8">
+        <label>Location Name</label>
+        <input type="text" name="location_name" id="predLocName" class="form-control" value="Murukondapadu Village Pond" required>
+      </div>
+      <div class="col-md-4">
+        <label>Village / Street</label>
+        <input type="text" name="village_street" class="form-control" value="Panchayat Street" required>
+      </div>
+      <div class="col-md-4">
+        <label>District</label>
+        <input type="text" name="district_name" id="predDistName" class="form-control" value="Bapatla" required>
+      </div>
+      <div class="col-md-4">
+        <label>State</label>
+        <input type="text" name="state_name" id="predStateName" class="form-control" value="Andhra Pradesh" required>
+      </div>
+    </div>
+
+    <div class="row g-2 mb-3">
+      <div class="col-md-6">
+        <label>Water_Turbidity_NTU (Safe: 0.0 – 5.0)</label>
+        <input type="number" step="0.01" name="Water_Turbidity_NTU" class="form-control" placeholder="Auto-estimated from image if blank">
+      </div>
+      <div class="col-md-6">
+        <label>Water_pH (Safe: 6.5 – 8.5)</label>
+        <input type="number" step="0.01" name="Water_pH" class="form-control" value="7.2" required>
+      </div>
+      <div class="col-md-6">
+        <label>TDS_mg_L (Safe: 50 – 500)</label>
+        <input type="number" step="0.1" name="TDS_mg_L" class="form-control" value="250.0" required>
+      </div>
+      <div class="col-md-6">
+        <label>Water_Temperature_C (Safe: 10 – 34)</label>
+        <input type="number" step="0.1" name="Water_Temperature_C" class="form-control" value="27.5" required>
+      </div>
+    </div>
+
+    <div class="row g-2 mb-3">
+      <div class="col-md-4">
+        <label>Latitude</label>
+        <input type="number" step="0.00001" name="Latitude" id="predLatBox" class="form-control" value="16.0850" required>
+      </div>
+      <div class="col-md-4">
+        <label>Longitude</label>
+        <input type="number" step="0.00001" name="Longitude" id="predLonBox" class="form-control" value="80.1650" required>
+      </div>
+      <div class="col-md-4">
+        <label>Timestamp</label>
+        <input type="text" name="Timestamp" id="predTsBox" class="form-control" readonly>
+      </div>
+    </div>
+
+    <button type="submit" class="btn btn-primary w-100 btn-lg fw-bold">Predict Clarity & Save to History</button>
+  </form>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.getElementById("predTsBox").value = new Date().toISOString().slice(0, 19).replace("T", " ");
+function startPredCam() {
+  navigator.mediaDevices.getUserMedia({ video: true })
+    .then(s => { document.getElementById("predWebcam").srcObject = s; })
+    .catch(e => alert("Camera error: " + e));
+}
+function snapPredPhoto() {
+  const v = document.getElementById("predWebcam");
+  const c = document.getElementById("predCanvas");
+  c.getContext("2d").drawImage(v, 0, 0, c.width, c.height);
+  const dataUrl = c.toDataURL("image/png");
+  document.getElementById("pred_webcam_image_data").value = dataUrl;
+  document.getElementById("predSnapMsg").innerText = "Captured! Ready for prediction.";
+}
+if (navigator.geolocation) {
+  navigator.geolocation.getCurrentPosition(p => {
+    document.getElementById("predLatBox").value = p.coords.latitude.toFixed(5);
+    document.getElementById("predLonBox").value = p.coords.longitude.toFixed(5);
+  });
+}
+</script>
+{% endblock %}

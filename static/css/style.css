@@ -1,0 +1,30 @@
+/* AquaVision AI Stylesheet - Preserved from original theme */
+body {
+    background-color: #f4f8fb;
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+}
+
+.navbar {
+    background: linear-gradient(90deg, #023e8a, #0077b6);
+}
+
+.card {
+    border: none;
+    border-radius: 12px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
+}
+
+.badge-clear {
+    background-color: #198754;
+    color: #fff;
+}
+
+.badge-moderate {
+    background-color: #fd7e14;
+    color: #fff;
+}
+
+.badge-turbid {
+    background-color: #dc3545;
+    color: #fff;
+}

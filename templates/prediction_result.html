@@ -1,0 +1,142 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h3 class="fw-bold mb-0">Clarity Prediction Result, Suggestions & IOT Sensor Graphs</h3>
+  <div class="d-flex gap-2">
+    <a href="{% url 'water_quality:history' %}" class="btn btn-outline-primary btn-sm">View Full History</a>
+    <a href="{% url 'water_quality:mapping' %}" class="btn btn-outline-success btn-sm">View GPS Map</a>
+    <a href="{% url 'water_quality:visualization' %}" class="btn btn-outline-info btn-sm">Visualizations</a>
+  </div>
+</div>
+
+<div class="card p-4 mb-4">
+  <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+    <div>
+      <h4 class="fw-bold mb-1">{{ r.location_name }} <span class="text-muted fs-6">({{ r.area_type }}, {{ r.district_name }}, {{ r.state_name }})</span></h4>
+      <div class="small text-muted">Source: <strong>{{ r.source_type }}</strong> • Subject: <strong>{{ r.image_subject_name }}</strong></div>
+    </div>
+    <span class="badge fs-6 px-3 py-2 {% if r.clarity_valid == 1 %}badge-clear{% elif r.clarity_level == 'Moderate' %}badge-moderate{% else %}badge-turbid{% endif %}">
+      Clarity Valid: {% if r.clarity_valid == 1 %}TRUE (Clear & Safe){% else %}FALSE (Dirty / Unsafe){% endif %} • {{ r.clarity_level }} ({{ r.clarity_score }}/100 | Confidence: {{ r.confidence_score }}%)
+    </span>
+  </div>
+
+  <div class="row g-3 mb-3">
+    <div class="col-md-5">
+      <img src="{{ r.image_url }}" alt="{{ r.Water_Image }}" class="img-fluid rounded border w-100" style="max-height:240px;object-fit:cover;">
+      <div class="small text-muted mt-1">Saved to History as: <strong>{{ r.Water_Image }}</strong></div>
+    </div>
+    <div class="col-md-7">
+      <h6 class="fw-bold mb-2">Input Features & IOT Sensor Values</h6>
+      <div class="table-responsive">
+        <table class="table table-sm table-bordered mb-2">
+          <tbody>
+            <tr><th class="bg-light" style="width:45%;">Water_Turbidity_NTU</th><td><strong>{{ r.Water_Turbidity_NTU }} NTU</strong> <span class="text-muted small">(Safe: 0.0 – 5.0 NTU)</span></td></tr>
+            <tr><th class="bg-light">Water_pH</th><td><strong>{{ r.Water_pH }}</strong> <span class="text-muted small">(Safe: 6.5 – 8.5)</span></td></tr>
+            <tr><th class="bg-light">TDS_mg_L</th><td><strong>{{ r.TDS_mg_L }} mg/L</strong> <span class="text-muted small">(Safe: 50.0 – 500.0 mg/L)</span></td></tr>
+            <tr><th class="bg-light">Water_Temperature_C</th><td><strong>{{ r.Water_Temperature_C }} °C</strong> <span class="text-muted small">(Safe: 10.0 – 34.0 °C)</span></td></tr>
+            <tr><th class="bg-light">Model Confidence</th><td><strong>{{ r.confidence_score }}%</strong></td></tr>
+            <tr><th class="bg-light">Water_Image</th><td><strong>{{ r.Water_Image }}</strong></td></tr>
+            <tr><th class="bg-light">Latitude</th><td><strong>{{ r.Latitude }}</strong></td></tr>
+            <tr><th class="bg-light">Longitude</th><td><strong>{{ r.Longitude }}</strong></td></tr>
+            <tr><th class="bg-light">Timestamp</th><td><strong>{{ r.Timestamp }}</strong></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="alert {% if r.clarity_valid == 1 %}alert-success{% else %}alert-danger{% endif %} mb-3">
+    <strong>Evaluation Summary:</strong> {{ r.failure_reason }}
+  </div>
+
+  <div class="p-3 rounded border border-primary" style="background-color: #eef6ff;">
+    <h5 class="fw-bold text-primary mb-2">💡 Water Clarity Suggestions & Recommended Action Plan</h5>
+    <pre class="mb-0" style="white-space:pre-wrap; font-family: inherit; font-size: 0.95rem;">{{ r.treatment_plan }}</pre>
+  </div>
+</div>
+
+<div class="row g-4 mb-4">
+  <div class="col-lg-6">
+    <div class="card p-3">
+      <h6 class="fw-bold mb-2">IOT Sensor Parameters Graph (Turbidity, pH, Temp)</h6>
+      <canvas id="sensorChart" height="190"></canvas>
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="card p-3">
+      <h6 class="fw-bold mb-2">TDS (mg/L) & Clarity Score Graph</h6>
+      <canvas id="tdsScoreChart" height="190"></canvas>
+    </div>
+  </div>
+</div>
+
+{% if batch_records and batch_records|length > 1 %}
+<div class="card p-4 mb-4">
+  <h5 class="fw-bold mb-3">IOT Sensor Dataset Batch Predictions & Suggestions ({{ batch_records|length }} Records)</h5>
+  <div class="table-responsive">
+    <table class="table table-sm table-bordered table-striped align-middle">
+      <thead class="table-primary">
+        <tr>
+          <th>Timestamp</th>
+          <th>Turbidity (NTU)</th>
+          <th>pH</th>
+          <th>TDS (mg/L)</th>
+          <th>Temp (°C)</th>
+          <th>Latitude / Longitude</th>
+          <th>Prediction</th>
+          <th>Suggestions & Treatment</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in batch_records %}
+        <tr>
+          <td class="small">{{ item.Timestamp }}</td>
+          <td>{{ item.Water_Turbidity_NTU }}</td>
+          <td>{{ item.Water_pH }}</td>
+          <td>{{ item.TDS_mg_L }}</td>
+          <td>{{ item.Water_Temperature_C }}</td>
+          <td class="small">{{ item.Latitude }}, {{ item.Longitude }}</td>
+          <td>
+            <span class="badge {% if item.clarity_valid == 1 %}badge-clear{% else %}badge-turbid{% endif %}">
+              {% if item.clarity_valid == 1 %}TRUE{% else %}FALSE{% endif %} ({{ item.clarity_level }})
+            </span>
+          </td>
+          <td class="small" style="white-space: pre-line; min-width: 240px;">{{ item.treatment_plan }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+const chartData = {{ chart_json|safe }};
+new Chart(document.getElementById("sensorChart"), {
+  type: "line",
+  data: {
+    labels: chartData.labels,
+    datasets: [
+      { label: "Water_Turbidity_NTU", data: chartData.turbidity, borderColor: "#0d6efd", backgroundColor: "rgba(13,110,253,0.15)", tension: 0.3 },
+      { label: "Water_pH", data: chartData.ph, borderColor: "#198754", backgroundColor: "rgba(25,135,84,0.15)", tension: 0.3 },
+      { label: "Water_Temperature_C", data: chartData.temp, borderColor: "#fd7e14", backgroundColor: "rgba(253,126,20,0.15)", tension: 0.3 }
+    ]
+  },
+  options: { responsive: true }
+});
+
+new Chart(document.getElementById("tdsScoreChart"), {
+  type: "bar",
+  data: {
+    labels: chartData.labels,
+    datasets: [
+      { label: "TDS_mg_L", data: chartData.tds, backgroundColor: "rgba(13,202,240,0.65)" },
+      { label: "Clarity Score (0-100)", data: chartData.score, backgroundColor: "rgba(25,135,84,0.65)" }
+    ]
+  },
+  options: { responsive: true }
+});
+</script>
+{% endblock %}

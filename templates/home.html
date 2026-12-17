@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="p-5 mb-4 rounded-3 text-white shadow" style="background: linear-gradient(135deg, #023e8a, #0096c7);">
+  <h1 class="fw-bold">Water Clarity Intelligence & Treatment Planning</h1>
+  <p class="lead">Select User Login or Admin Login below, view About, open Dataset Dashboard, or inspect All-in-One GPS Clarity Mapping.</p>
+  <div class="d-flex flex-wrap gap-2 mt-3">
+    <a href="{% url 'water_quality:login' %}" class="btn btn-light btn-lg fw-semibold text-primary">User Login / Register</a>
+    <a href="{% url 'water_quality:admin_login' %}" class="btn btn-warning btn-lg fw-semibold text-dark">Admin Login (Only Login)</a>
+    <a href="{% url 'water_quality:about' %}" class="btn btn-outline-light btn-lg">About</a>
+    <a href="{% url 'water_quality:admin_dashboard' %}" class="btn btn-outline-light btn-lg">Dataset Dashboard</a>
+  </div>
+</div>
+
+<div class="row g-4 mb-4">
+  <div class="col-md-6">
+    <div class="card p-4 h-100">
+      <h4 class="fw-bold text-primary">User Portal</h4>
+      <p class="text-muted">Register a new user account or login to predict water clarity from uploaded/webcam images, see image names, Min/Max values, reasons, graphs, and treatment suggestions.</p>
+      <div class="d-flex gap-2">
+        <a href="{% url 'water_quality:login' %}" class="btn btn-primary">User Login</a>
+        <a href="{% url 'water_quality:register' %}" class="btn btn-outline-primary">User Registration</a>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-6">
+    <div class="card p-4 h-100">
+      <h4 class="fw-bold text-dark">Admin & Dataset Portal</h4>
+      <p class="text-muted">Admin login (login only—no public admin registration) to access the Dataset Dashboard, upload a Cloud CSV dataset for batch prediction, and sync models.</p>
+      <div class="d-flex gap-2">
+        <a href="{% url 'water_quality:admin_login' %}" class="btn btn-dark">Admin Login</a>
+        <a href="{% url 'water_quality:admin_dashboard' %}" class="btn btn-outline-dark">Dataset Dashboard</a>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-3 text-center">
+  <div class="col-md-4"><div class="card p-3"><small class="text-muted">Total GPS & Sample Records</small><h3 class="fw-bold text-primary">{{ total }}</h3></div></div>
+  <div class="col-md-4"><div class="card p-3"><small class="text-muted">Clear / Safe (TRUE)</small><h3 class="fw-bold text-success">{{ safe }}</h3></div></div>
+  <div class="col-md-4"><div class="card p-3"><small class="text-muted">Treatment Needed (FALSE)</small><h3 class="fw-bold text-danger">{{ unsafe }}</h3></div></div>
+</div>
+{% endblock %}

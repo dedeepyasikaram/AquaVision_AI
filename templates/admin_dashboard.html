@@ -1,0 +1,296 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <h3 class="fw-bold mb-0">Admin Dashboard — Cloud Dataset, Prediction & IOT Sensor</h3>
+  <div class="d-flex gap-2">
+    <form action="{% url 'water_quality:sync_cloud' %}" method="POST" class="d-inline">
+      {% csrf_token %}
+      <button class="btn btn-sm btn-success">Sync Cloud & Retrain Model</button>
+    </form>
+    <a href="{% url 'water_quality:download_dataset' %}" class="btn btn-sm btn-outline-primary">Download Cloud CSV</a>
+    <a href="/admin/" class="btn btn-sm btn-dark">Django Admin Panel</a>
+  </div>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-md-3"><div class="card p-3"><div class="small text-muted">Cloud Dataset Rows</div><div class="fs-4 fw-bold">{{ stats.total_rows }}</div></div></div>
+  <div class="col-md-3"><div class="card p-3"><div class="small text-muted">Clear Samples</div><div class="fs-4 fw-bold text-success">{{ stats.clear_count }}</div></div></div>
+  <div class="col-md-3"><div class="card p-3"><div class="small text-muted">Moderate Samples</div><div class="fs-4 fw-bold text-warning">{{ stats.moderate_count }}</div></div></div>
+  <div class="col-md-3"><div class="card p-3"><div class="small text-muted">Turbid Samples</div><div class="fs-4 fw-bold text-danger">{{ stats.turbid_count }}</div></div></div>
+</div>
+
+<div class="row g-4 mb-4">
+  <div class="col-lg-7">
+    <div class="card p-4">
+      <h5 class="fw-bold mb-3">Admin Prediction — Image Capture, Image Upload & IOT Sensor</h5>
+      <form action="{% url 'water_quality:admin_predict' %}" method="POST" enctype="multipart/form-data">
+        {% csrf_token %}
+        <div class="mb-3 p-3 bg-light rounded border">
+          <label class="fw-bold d-block mb-2">Webcam Image Capture (Auto-Saved to History)</label>
+          <video id="adminWebcam" width="100%" height="180" autoplay playsinline class="rounded bg-dark mb-2"></video>
+          <canvas id="adminCanvas" width="320" height="240" class="d-none"></canvas>
+          <input type="hidden" name="webcam_image_data" id="admin_webcam_image_data">
+          <input type="hidden" name="pre_saved_image" id="admin_pre_saved_image">
+          <div class="d-flex gap-2 align-items-center">
+            <button type="button" class="btn btn-sm btn-outline-primary" onclick="startAdminCam()">Start Webcam</button>
+            <button type="button" class="btn btn-sm btn-success" onclick="snapAdminPhoto()">Capture Image</button>
+            <span id="adminSnapMsg" class="text-success small"></span>
+          </div>
+        </div>
+
+        <div class="mb-3">
+          <label class="fw-bold">Water_Image (Upload Water Image — Auto-Saved to History)</label>
+          <input type="file" id="adminWaterImage" name="Water_Image" accept="image/*" class="form-control">
+          <div id="adminUploadMsg" class="text-success small mt-1"></div>
+        </div>
+
+        <div class="row g-2 mb-3">
+          <div class="col-md-4">
+            <label>Area Type</label>
+            <select name="area_type" class="form-select">
+              <option value="District">District</option>
+              <option value="Village">Village</option>
+              <option value="Lake">Lake</option>
+              <option value="State">State</option>
+              <option value="Street">Street</option>
+            </select>
+          </div>
+          <div class="col-md-8">
+            <label>Location Name</label>
+            <input type="text" name="location_name" class="form-control" value="Bapatla IOT Sensor Station" required>
+          </div>
+          <div class="col-md-4">
+            <label>Village / Street</label>
+            <input type="text" name="village_street" class="form-control" value="Main Road" required>
+          </div>
+          <div class="col-md-4">
+            <label>District</label>
+            <input type="text" name="district_name" class="form-control" value="Bapatla" required>
+          </div>
+          <div class="col-md-4">
+            <label>State</label>
+            <input type="text" name="state_name" class="form-control" value="Andhra Pradesh" required>
+          </div>
+        </div>
+
+        <div class="row g-2 mb-3">
+          <div class="col-md-6">
+            <label>Water_Turbidity_NTU (Safe: 0.0 – 5.0)</label>
+            <input type="number" step="0.01" name="Water_Turbidity_NTU" class="form-control" placeholder="Auto-estimated from image if blank">
+          </div>
+          <div class="col-md-6">
+            <label>Water_pH (Safe: 6.5 – 8.5)</label>
+            <input type="number" step="0.01" name="Water_pH" class="form-control" value="7.3" required>
+          </div>
+          <div class="col-md-6">
+            <label>TDS_mg_L (Safe: 50 – 500)</label>
+            <input type="number" step="0.1" name="TDS_mg_L" class="form-control" value="240.0" required>
+          </div>
+          <div class="col-md-6">
+            <label>Water_Temperature_C (Safe: 10 – 34)</label>
+            <input type="number" step="0.1" name="Water_Temperature_C" class="form-control" value="27.5" required>
+          </div>
+          <div class="col-md-4">
+            <label>Latitude (Current Location)</label>
+            <input type="number" step="0.00001" name="Latitude" id="adminLatBox" class="form-control" value="16.0850" required>
+          </div>
+          <div class="col-md-4">
+            <label>Longitude (Current Location)</label>
+            <input type="number" step="0.00001" name="Longitude" id="adminLonBox" class="form-control" value="80.1650" required>
+          </div>
+          <div class="col-md-4">
+            <label>Timestamp</label>
+            <input type="text" name="Timestamp" id="adminTsBox" class="form-control" readonly>
+          </div>
+        </div>
+
+        <div id="adminGpsStatus" class="small text-muted mb-2">Detecting current GPS location...</div>
+        <button type="button" class="btn btn-outline-secondary btn-sm mb-3" onclick="locateAdmin()">📍 Access Current Location</button>
+        <button type="submit" class="btn btn-primary w-100 fw-bold">Run Admin Prediction & Auto-Save to History</button>
+      </form>
+    </div>
+  </div>
+
+  <div class="col-lg-5">
+    <div class="card p-4 mb-4 border-success">
+      <h5 class="fw-bold text-success mb-2">IOT Sensor — Dataset Upload & Prediction</h5>
+      <p class="small text-muted mb-2">Upload an IOT Sensor CSV file to predict all rows with graphs & TRUE/FALSE results.</p>
+      <form action="{% url 'water_quality:predict_iot_dataset' %}" method="POST" enctype="multipart/form-data">
+        {% csrf_token %}
+        <div class="mb-2">
+          <label class="form-label small fw-bold">Select IOT Sensor CSV File</label>
+          <input type="file" name="iot_csv_file" accept=".csv" class="form-control form-control-sm" required>
+        </div>
+        <div class="row g-2 mb-2">
+          <div class="col-md-6">
+            <label class="small">IOT Sensor Location</label>
+            <input type="text" name="iot_location_name" class="form-control form-control-sm" value="Admin IOT Sensor Dataset">
+          </div>
+          <div class="col-md-3">
+            <label class="small">Lat</label>
+            <input type="number" step="0.00001" name="iot_lat" id="adminIotLat" class="form-control form-control-sm" value="16.0850">
+          </div>
+          <div class="col-md-3">
+            <label class="small">Lon</label>
+            <input type="number" step="0.00001" name="iot_lon" id="adminIotLon" class="form-control form-control-sm" value="80.1650">
+          </div>
+        </div>
+        <button type="submit" class="btn btn-success btn-sm w-100 fw-bold">📊 Upload IOT Sensor Dataset & Predict</button>
+      </form>
+    </div>
+
+    <div class="card p-4 mb-4">
+      <h5 class="fw-bold mb-3">Upload Cloud CSV Dataset & Predict</h5>
+      <form action="{% url 'water_quality:upload_cloud_dataset' %}" method="POST" enctype="multipart/form-data">
+        {% csrf_token %}
+        <div class="mb-3">
+          <label class="form-label small fw-bold">Select CSV File (Water_Turbidity_NTU, Water_pH, TDS_mg_L, Water_Temperature_C)</label>
+          <input type="file" name="cloud_csv_file" accept=".csv" class="form-control" required>
+        </div>
+        <button type="submit" class="btn btn-outline-success w-100 fw-bold">Upload CSV, Predict All & Plot on Map</button>
+      </form>
+    </div>
+
+    <div class="card p-4">
+      <h5 class="fw-bold mb-2">IOT Sensor Endpoint & ThingSpeak Cloud</h5>
+      <p class="small text-muted mb-2">IOT Sensor API Key: <code>{{ iot_api_key }}</code></p>
+      <form action="{% url 'water_quality:predict_thingspeak' %}" method="POST">
+        {% csrf_token %}
+        <div class="mb-2">
+          <label class="small fw-bold">ThingSpeak Channel ID</label>
+          <input type="text" name="thingspeak_channel_id" class="form-control form-control-sm" placeholder="e.g., 12397">
+        </div>
+        <div class="row g-2 mb-2">
+          <div class="col-6">
+            <label class="small">Location</label>
+            <input type="text" name="ts_location_name" class="form-control form-control-sm" value="Admin IOT Sensor Node">
+          </div>
+          <div class="col-6">
+            <label class="small">Rows</label>
+            <input type="number" name="thingspeak_results" class="form-control form-control-sm" value="6" min="1" max="30">
+          </div>
+        </div>
+        <button type="submit" class="btn btn-info text-white btn-sm w-100 fw-bold">Fetch ThingSpeak IOT Sensor & Predict</button>
+      </form>
+    </div>
+  </div>
+</div>
+
+<div class="card p-4">
+  <h5 class="fw-bold mb-3">Cloud Dataset Preview (Top 50 Rows)</h5>
+  <div class="table-responsive">
+    <table class="table table-sm table-striped">
+      <thead>
+        <tr>
+          <th>Water_Turbidity_NTU</th>
+          <th>Water_pH</th>
+          <th>TDS_mg_L</th>
+          <th>Water_Temperature_C</th>
+          <th>Water_Image</th>
+          <th>Latitude</th>
+          <th>Longitude</th>
+          <th>Timestamp</th>
+          <th>Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in records %}
+        <tr>
+          <td>{{ r.Water_Turbidity_NTU }}</td>
+          <td>{{ r.Water_pH }}</td>
+          <td>{{ r.TDS_mg_L }}</td>
+          <td>{{ r.Water_Temperature_C }}</td>
+          <td>{{ r.Water_Image }}</td>
+          <td>{{ r.Latitude }}</td>
+          <td>{{ r.Longitude }}</td>
+          <td class="small">{{ r.Timestamp }}</td>
+          <td><span class="badge {% if r.Is_Safe_Bool == 1 %}badge-clear{% else %}badge-turbid{% endif %}">{% if r.Is_Safe_Bool == 1 %}TRUE{% else %}FALSE{% endif %}</span></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.getElementById("adminTsBox").value = new Date().toISOString().slice(0, 19).replace("T", " ");
+document.getElementById("adminWaterImage").addEventListener("change", function(e) {
+  if (e.target.files && e.target.files[0]) {
+    const fileObj = e.target.files[0];
+    document.getElementById("adminUploadMsg").innerText = "Auto-saving uploaded image to History...";
+    const fd = new FormData();
+    fd.append("Water_Image", fileObj);
+    fd.append("Latitude", document.getElementById("adminLatBox").value);
+    fd.append("Longitude", document.getElementById("adminLonBox").value);
+    fetch("{% url 'water_quality:auto_save_image' %}", {
+      method: "POST",
+      headers: { "X-CSRFToken": getCsrfToken() },
+      body: fd
+    })
+      .then(r => r.json())
+      .then(res => {
+        if (res.status === "success") {
+          document.getElementById("admin_pre_saved_image").value = res.filename;
+          document.getElementById("adminUploadMsg").innerText = "Saved to History: " + res.filename + " (" + res.subject + ")";
+        }
+      })
+      .catch(() => {
+        document.getElementById("adminUploadMsg").innerText = "Selected: " + fileObj.name + " (Will save on submit)";
+      });
+  }
+});
+function startAdminCam() {
+  navigator.mediaDevices.getUserMedia({ video: true })
+    .then(s => { document.getElementById("adminWebcam").srcObject = s; })
+    .catch(e => alert("Camera error: " + e));
+}
+function snapAdminPhoto() {
+  const v = document.getElementById("adminWebcam");
+  const c = document.getElementById("adminCanvas");
+  c.getContext("2d").drawImage(v, 0, 0, c.width, c.height);
+  const dataUrl = c.toDataURL("image/png");
+  document.getElementById("admin_webcam_image_data").value = dataUrl;
+  document.getElementById("adminSnapMsg").innerText = "Auto-saving captured image to History...";
+  const fd = new FormData();
+  fd.append("webcam_image_data", dataUrl);
+  fd.append("Latitude", document.getElementById("adminLatBox").value);
+  fd.append("Longitude", document.getElementById("adminLonBox").value);
+  fetch("{% url 'water_quality:auto_save_image' %}", {
+    method: "POST",
+    headers: { "X-CSRFToken": getCsrfToken() },
+    body: fd
+  })
+    .then(r => r.json())
+    .then(res => {
+      if (res.status === "success") {
+        document.getElementById("admin_pre_saved_image").value = res.filename;
+        document.getElementById("admin_webcam_image_data").value = "";
+        document.getElementById("adminSnapMsg").innerText = "Captured & Saved to History: " + res.filename;
+      }
+    })
+    .catch(() => {
+      document.getElementById("adminSnapMsg").innerText = "Captured! Will save to History on submit.";
+    });
+}
+function locateAdmin() {
+  const statusEl = document.getElementById("adminGpsStatus");
+  if (navigator.geolocation) {
+    statusEl.innerText = "Accessing current GPS location...";
+    navigator.geolocation.getCurrentPosition(p => {
+      const lat = p.coords.latitude.toFixed(5);
+      const lon = p.coords.longitude.toFixed(5);
+      document.getElementById("adminLatBox").value = lat;
+      document.getElementById("adminLonBox").value = lon;
+      if (document.getElementById("adminIotLat")) document.getElementById("adminIotLat").value = lat;
+      if (document.getElementById("adminIotLon")) document.getElementById("adminIotLon").value = lon;
+      statusEl.innerHTML = `<span class="text-success fw-semibold">Current Location Accessed: Lat ${lat}, Lon ${lon}</span>`;
+    }, e => {
+      statusEl.innerHTML = `<span class="text-warning">GPS fallback active (16.0850, 80.1650): ${e.message}</span>`;
+    });
+  }
+}
+locateAdmin();
+</script>
+{% endblock %}

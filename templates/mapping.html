@@ -1,0 +1,400 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card p-4">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div>
+      <h3 class="fw-bold mb-0">All-in-One GPS Water Clarity Map & Place Search</h3>
+      <small class="text-muted">Every location is marked on the map; search any State, Lake, District, or Area to inspect its water clarity.</small>
+    </div>
+    <div class="d-flex flex-wrap align-items-center gap-2">
+      <button type="button" class="btn btn-sm btn-primary" onclick="trackCurrentGPS()">📡 Track Current GPS</button>
+      <span class="badge bg-success">🟢 Clear (True)</span>
+      <span class="badge bg-warning text-dark">🟠 Moderate (False)</span>
+      <span class="badge bg-danger">🔴 Turbid (False)</span>
+      <span class="badge bg-primary">🔵 Current GPS</span>
+    </div>
+  </div>
+
+  <!-- Search by State, Lake, District, or Area -->
+  <form method="GET" action="{% url 'water_quality:mapping' %}" class="row g-2 align-items-end mb-3 p-3 bg-light rounded border">
+    <div class="col-md-6">
+      <label class="form-label fw-bold mb-1">Search State, Lake, District, or Area</label>
+      <input type="text" name="q" class="form-control" value="{{ search_q }}" placeholder="e.g., Andhra Pradesh, Dal Lake, Bapatla, Hussain Sagar, Udaipur...">
+    </div>
+    <div class="col-md-3">
+      <label class="form-label fw-bold mb-1">Category</label>
+      <select name="category" class="form-select">
+        <option value="All" {% if category == 'All' %}selected{% endif %}>All (State / Lake / District / Area)</option>
+        <option value="State" {% if category == 'State' %}selected{% endif %}>State</option>
+        <option value="Lake" {% if category == 'Lake' %}selected{% endif %}>Lake</option>
+        <option value="District" {% if category == 'District' %}selected{% endif %}>District</option>
+        <option value="Village" {% if category == 'Village' %}selected{% endif %}>Village / Area</option>
+      </select>
+    </div>
+    <div class="col-md-3 d-flex gap-2">
+      <button type="submit" class="btn btn-primary w-100 fw-bold">🔍 Check Clarity</button>
+      {% if search_q %}
+        <a href="{% url 'water_quality:mapping' %}" class="btn btn-outline-secondary">Reset</a>
+      {% endif %}
+    </div>
+    <div class="col-12">
+      <div class="form-check">
+        <input class="form-check-input" type="checkbox" name="save_search" value="1" id="saveSearchChk">
+        <label class="form-check-label small" for="saveSearchChk">Also save searched place clarity into History & Map database</label>
+      </div>
+    </div>
+  </form>
+
+  <!-- Searched Location Clarity Report -->
+  {% if matched_results %}
+  <div class="mb-4">
+    <h5 class="fw-bold text-primary mb-2">Water Clarity Result for "{{ search_q }}" ({{ matched_results|length }} match{% if matched_results|length != 1 %}es{% endif %})</h5>
+    <div class="row g-3">
+      {% for item in matched_results %}
+      <div class="col-md-6">
+        <div class="card p-3 border {% if item.clarity_valid == 1 %}border-success{% else %}border-danger{% endif %}">
+          <div class="d-flex justify-content-between align-items-start">
+            <div>
+              <h6 class="fw-bold mb-0">{{ item.location_name }} <span class="badge bg-secondary">{{ item.area_type }}</span></h6>
+              <small class="text-muted">{{ item.village_street }}, {{ item.district_name }}, {{ item.state_name }} | GPS: {{ item.Latitude }}, {{ item.Longitude }}</small>
+            </div>
+            <span class="badge {% if item.clarity_valid == 1 %}badge-clear{% elif item.clarity_level == 'Moderate' %}badge-moderate{% else %}badge-turbid{% endif %}">
+              {{ item.clarity_level }} ({% if item.clarity_valid == 1 %}TRUE{% else %}FALSE{% endif %})
+            </span>
+          </div>
+          <div class="small mt-2">
+            <strong>Turbidity:</strong> {{ item.Water_Turbidity_NTU }} NTU |
+            <strong>pH:</strong> {{ item.Water_pH }} |
+            <strong>TDS:</strong> {{ item.TDS_mg_L }} mg/L |
+            <strong>Temp:</strong> {{ item.Water_Temperature_C }} °C |
+            <strong>Score:</strong> {{ item.clarity_score }}%
+          </div>
+          <div class="small mt-1"><strong>Clarity Reason:</strong> {{ item.failure_reason }}</div>
+          <div class="small mt-1 text-muted" style="white-space: pre-line;">{{ item.treatment_plan }}</div>
+          <div class="mt-2">
+            <button type="button" class="btn btn-sm btn-outline-primary" onclick="focusLocation({{ item.Latitude }}, {{ item.Longitude }}, '{{ item.location_name|escapejs }}')">📍 Focus on Map</button>
+          </div>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+
+  <div id="liveGpsBanner" class="alert alert-secondary py-2 small mb-3">
+    Current GPS Status: Click <strong>Track Current GPS</strong> or allow browser location to pinpoint your live position.
+  </div>
+
+  <div id="allInOneMap" style="height: 560px; border-radius: 12px;"></div>
+</div>
+
+{{ markers|json_script:"map-markers-data" }}
+{{ matched_results|json_script:"searched-markers-data" }}
+{% endblock %}
+
+
+{% block scripts %}
+
+<!-- Marker clustering library -->
+<link rel="stylesheet"
+ href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css">
+
+<link rel="stylesheet"
+ href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css">
+
+<script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+
+    const dataElement = document.getElementById("map-markers-data");
+    const mapData = dataElement ? JSON.parse(dataElement.textContent || "[]") : [];
+
+    const hasSearch = {{ search_q|yesno:"true,false" }};
+
+    const map = L.map("allInOneMap", {
+        preferCanvas: true
+    }).setView([20.5937, 78.9629], 5);
+
+    // Default Street Map - CARTO
+    
+    const streetLayer = L.tileLayer(
+    "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}",
+    {
+        maxZoom: 19,
+        attribution: "Tiles &copy; Esri"
+    }
+    ).addTo(map);
+
+
+    // Satellite map
+    const satelliteLayer = L.tileLayer(
+        "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+        {
+            maxZoom: 19,
+            attribution: "Tiles &copy; Esri"
+        }
+    );
+
+    L.control.layers({
+        "Street Map": streetLayer,
+        "Satellite Map": satelliteLayer
+    }).addTo(map);
+
+    // Marker clustering
+    const markers = L.markerClusterGroup({
+        chunkedLoading: true,
+        chunkInterval: 100,
+        chunkDelay: 50,
+        maxClusterRadius: 60,
+        spiderfyOnMaxZoom: true,
+        showCoverageOnHover: false
+    });
+
+    const bounds = [];
+
+    function escapeHTML(value) {
+        return String(value ?? "").replace(/[&<>"']/g, function (char) {
+            return {
+                "&": "&amp;",
+                "<": "&lt;",
+                ">": "&gt;",
+                '"': "&quot;",
+                "'": "&#039;"
+            }[char];
+        });
+    }
+
+    function getColor(level) {
+        const value = String(level || "").toLowerCase();
+
+        if (value.includes("clear") || value.includes("high")) {
+            return "#198754";
+        }
+
+        if (value.includes("moderate") || value.includes("medium")) {
+            return "#ffc107";
+        }
+
+        return "#dc3545";
+    }
+
+    function createPopup(item, lat, lon, color) {
+
+        const name = escapeHTML(item.location_name);
+        const level = escapeHTML(item.clarity_level);
+        const district = escapeHTML(item.district_name);
+        const state = escapeHTML(item.state_name);
+
+        const status = item.clarity_valid == 1 ? "TRUE" : "FALSE";
+
+        return `
+            <div style="min-width:220px;max-width:280px;">
+                <h6 style="color:${color};font-weight:bold;">
+                    ${name}
+                </h6>
+
+                <p class="small text-muted mb-1">
+                    ${district}, ${state}
+                </p>
+
+                <b>Clarity:</b> ${level} (${status})<br>
+
+                <b>Turbidity:</b>
+                ${escapeHTML(item.Water_Turbidity_NTU)} NTU<br>
+
+                <b>pH:</b> ${escapeHTML(item.Water_pH)}<br>
+
+                <b>TDS:</b> ${escapeHTML(item.TDS_mg_L)} mg/L<br>
+
+                <b>Temperature:</b>
+                ${escapeHTML(item.Water_Temperature_C)} °C<br>
+
+                <b>Clarity Score:</b>
+                ${escapeHTML(item.clarity_score)}%<br>
+
+                <b>GPS:</b> ${lat.toFixed(5)}, ${lon.toFixed(5)}
+
+                <hr>
+
+                <b>Reason:</b>
+                <div class="small">
+                    ${escapeHTML(item.failure_reason)}
+                </div>
+
+                <b>Treatment:</b>
+                <div class="small" style="white-space:pre-line;">
+                    ${escapeHTML(item.treatment_plan)}
+                </div>
+            </div>
+        `;
+    }
+
+    // Create only ONE marker per prediction
+    mapData.forEach(function (item) {
+
+        const lat = Number(item.Latitude);
+        const lon = Number(item.Longitude);
+
+        if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
+
+        if (lat < -90 || lat > 90 || lon < -180 || lon > 180) return;
+
+        // Ignore invalid default coordinates
+        if (lat === 0 && lon === 0) return;
+
+        bounds.push([lat, lon]);
+
+        const color = getColor(item.clarity_level);
+
+        const icon = L.divIcon({
+            className: "",
+            html: `
+                <div style="
+                    width:18px;
+                    height:18px;
+                    border-radius:50%;
+                    background:${color};
+                    border:3px solid white;
+                    box-shadow:0 1px 5px #555;
+                "></div>
+            `,
+            iconSize: [18, 18],
+            iconAnchor: [9, 9]
+        });
+
+        const marker = L.marker([lat, lon], {
+            icon: icon
+        });
+
+        marker.bindPopup(createPopup(item, lat, lon, color));
+
+        markers.addLayer(marker);
+    });
+
+    map.addLayer(markers);
+
+    
+// Zoom to searched location or available records
+const searchedElement = document.getElementById("searched-markers-data");
+const searchedData = searchedElement
+    ? JSON.parse(searchedElement.textContent || "[]")
+    : [];
+
+if (searchedData.length > 0) {
+    const searched = searchedData[0];
+    const lat = Number(searched.Latitude);
+    const lon = Number(searched.Longitude);
+
+    if (Number.isFinite(lat) && Number.isFinite(lon)) {
+        map.setView([lat, lon], 14);
+    }
+} else if (bounds.length > 0) {
+    map.fitBounds(bounds, {
+        padding: [50, 50],
+        maxZoom: 12
+    });
+} else {
+    map.setView([16.0850, 80.1650], 10);
+}
+
+// Focus on selected marker
+window.focusLocation = function(lat, lon, name) {
+    lat = Number(lat);
+    lon = Number(lon);
+
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
+        alert("Invalid location coordinates");
+        return;
+    }
+
+    map.setView([lat, lon], 16, {
+        animate: true
+    });
+
+    markers.eachLayer(function(marker) {
+        const pos = marker.getLatLng();
+
+        if (
+            Math.abs(pos.lat - lat) < 0.0001 &&
+            Math.abs(pos.lng - lon) < 0.0001
+        ) {
+            marker.openPopup();
+        }
+    });
+
+};
+
+
+    setTimeout(function () {
+        map.invalidateSize();
+    }, 300);
+
+    // GPS tracking only when user clicks button
+    let gpsMarker = null;
+
+    window.trackCurrentGPS = function () {
+
+        const banner = document.getElementById("liveGpsBanner");
+
+        if (!navigator.geolocation) {
+            banner.textContent = "GPS is not supported by this browser.";
+            return;
+        }
+
+        banner.textContent = "Fetching your current GPS location...";
+
+        navigator.geolocation.getCurrentPosition(
+
+            function (position) {
+
+                const lat = position.coords.latitude;
+                const lon = position.coords.longitude;
+
+                if (gpsMarker) {
+                    map.removeLayer(gpsMarker);
+                }
+
+                gpsMarker = L.circleMarker([lat, lon], {
+                    radius: 11,
+                    color: "#ffffff",
+                    weight: 3,
+                    fillColor: "#0d6efd",
+                    fillOpacity: 1
+                }).addTo(map);
+
+                gpsMarker.bindPopup(
+                    "<b>Your Current GPS Location</b><br>" +
+                    "Latitude: " + lat.toFixed(5) +
+                    "<br>Longitude: " + lon.toFixed(5)
+                ).openPopup();
+
+                map.setView([lat, lon], 13);
+
+                banner.textContent =
+                    "GPS tracked successfully! Latitude: " +
+                    lat.toFixed(5) + ", Longitude: " +
+                    lon.toFixed(5) +
+                    " | Accuracy: ±" +
+                    Math.round(position.coords.accuracy) + " metres.";
+            },
+
+            function (error) {
+                banner.textContent =
+                    "GPS error: " + error.message +
+                    ". Please allow location permission in your browser.";
+            },
+
+            {
+                enableHighAccuracy: false,
+                timeout: 15000,
+                maximumAge: 30000
+            }
+        );
+    };
+
+});
+</script>
+
+{% endblock %}
+

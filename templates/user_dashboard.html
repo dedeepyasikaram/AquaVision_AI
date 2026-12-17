@@ -1,0 +1,379 @@
+{% extends "base.html" %}
+{% load static %}
+{% block content %}
+<h3 class="fw-bold mb-3">User Prediction Dashboard (IOT Sensor) — {{ display_name }}</h3>
+
+<div class="row g-4">
+  <div class="col-lg-7">
+    <div class="card p-4 mb-4">
+      <h5 class="fw-bold mb-3">Image Capture / Image Upload / IOT Sensor Prediction</h5>
+      <form id="userPredictForm" action="{% url 'water_quality:predict' %}" method="POST" enctype="multipart/form-data">
+        {% csrf_token %}
+        <section id="ipWebcamPanel" class="mb-3 p-3 p-md-4 bg-light rounded border"
+                 data-start-url="{% url 'water_quality:ip_webcam_start' %}"
+                 data-frame-url="{% url 'water_quality:ip_webcam_frame' %}"
+                 data-capture-url="{% url 'water_quality:ip_webcam_capture' %}"
+                 data-stop-url="{% url 'water_quality:ip_webcam_stop' %}">
+          <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <div>
+              <h5 class="fw-bold mb-1">Live IP Webcam</h5>
+              <p class="small text-muted mb-0">Connect an Android phone running IP Webcam on the same Wi-Fi.</p>
+            </div>
+            <span id="ipWebcamStatus" class="badge rounded-pill text-bg-secondary" role="status" aria-live="polite">
+              Not connected
+            </span>
+          </div>
+          <div class="row g-2 align-items-end mb-3">
+            <div class="col-sm-8">
+              <label for="ipWebcamAddress" class="form-label fw-semibold mb-1">Phone IP address</label>
+              <input id="ipWebcamAddress" type="text" inputmode="decimal" autocomplete="off"
+                     class="form-control" value="{{ ip_webcam_ip }}" placeholder="192.168.1.105"
+                     aria-describedby="ipWebcamHelp">
+            </div>
+            <div class="col-sm-4">
+              <label for="ipWebcamPort" class="form-label fw-semibold mb-1">Port</label>
+              <input id="ipWebcamPort" type="number" min="1" max="65535"
+                     class="form-control" value="{{ ip_webcam_port|default:8080 }}">
+            </div>
+            <div id="ipWebcamHelp" class="col-12 form-text">
+              Stream endpoint: <code>http://&lt;phone-ip&gt;:&lt;port&gt;/video</code> (default port 8080).
+            </div>
+          </div>
+          <div class="ratio ratio-16x9 bg-dark rounded overflow-hidden mb-3">
+            <img id="ipWebcamLivePreview" class="w-100 h-100 object-fit-contain d-none"
+                 alt="Live preview from the Android IP Webcam">
+            <div id="ipWebcamPlaceholder" class="d-flex align-items-center justify-content-center text-white-50">
+              <span>Start the camera to see the live preview</span>
+            </div>
+          </div>
+          <div class="d-flex flex-wrap gap-2 mb-3">
+            <button id="ipWebcamStart" type="button" class="btn btn-primary">Start Camera</button>
+            <button id="ipWebcamStop" type="button" class="btn btn-outline-secondary" disabled>Stop Camera</button>
+            <button id="ipWebcamCapture" type="button" class="btn btn-success" disabled>Capture Water Image</button>
+          </div>
+          <div id="ipWebcamError" class="alert alert-danger py-2 mb-3 d-none" role="alert"></div>
+          <div id="ipWebcamCapturedWrap" class="border rounded bg-white p-2 d-none">
+            <div class="small fw-semibold mb-2">Captured image (saved to media; ready to predict)</div>
+            <img id="ipWebcamCapturedPreview" class="img-fluid rounded" alt="Captured water sample">
+          </div>
+        </section>
+
+        <div class="mb-3 p-3 bg-light rounded border">
+          <label class="fw-bold d-block mb-2">Webcam Image Capture (Auto-Saved to History)</label>
+          <video id="webcam" width="100%" height="190" autoplay playsinline class="rounded bg-dark mb-2"></video>
+          <canvas id="canvas" width="320" height="240" class="d-none"></canvas>
+          <input type="hidden" name="webcam_image_data" id="webcam_image_data">
+          <input type="hidden" name="pre_saved_image" id="user_pre_saved_image">
+          <div class="d-flex gap-2 align-items-center">
+            <button type="button" class="btn btn-sm btn-outline-primary" onclick="startCam()">Start Webcam</button>
+            <button type="button" class="btn btn-sm btn-success" onclick="snapPhoto()">Capture Image</button>
+            <span id="snapMsg" class="text-success small"></span>
+          </div>
+        </div>
+
+        <div class="mb-3">
+          <label class="fw-bold">Water_Image (Upload Water Image — Auto-Saved to History)</label>
+          <input type="file" id="userWaterImage" name="Water_Image" accept="image/*" class="form-control">
+          <div id="uploadMsg" class="text-success small mt-1"></div>
+        </div>
+
+        <div class="row g-2 mb-3">
+          <div class="col-md-4">
+            <label>Area Type</label>
+            <select name="area_type" class="form-select">
+              <option value="Village">Village</option>
+              <option value="Street">Street</option>
+              <option value="District">District</option>
+              <option value="State">State</option>
+              <option value="Lake">Lake</option>
+            </select>
+          </div>
+          <div class="col-md-8">
+            <label>Location Name</label>
+            <input type="text" name="location_name" id="userLocName" class="form-control" value="Murukondapadu Village Pond" required>
+          </div>
+          <div class="col-md-4">
+            <label>Village / Street</label>
+            <input type="text" name="village_street" class="form-control" value="Panchayat Street" required>
+          </div>
+          <div class="col-md-4">
+            <label>District</label>
+            <input type="text" name="district_name" id="userDistName" class="form-control" value="Bapatla" required>
+          </div>
+          <div class="col-md-4">
+            <label>State</label>
+            <input type="text" name="state_name" id="userStateName" class="form-control" value="Andhra Pradesh" required>
+          </div>
+        </div>
+
+        <div class="row g-2 mb-3">
+          <div class="col-md-6">
+            <label>Water_Turbidity_NTU (Safe: 0.0 – 5.0)</label>
+            <input type="number" step="0.01" name="Water_Turbidity_NTU" class="form-control" placeholder="Auto-estimated from image if blank">
+          </div>
+          <div class="col-md-6">
+            <label>Water_pH (Safe: 6.5 – 8.5)</label>
+            <input type="number" step="0.01" name="Water_pH" class="form-control" value="7.2" required>
+          </div>
+          <div class="col-md-6">
+            <label>TDS_mg_L (Safe: 50 – 500)</label>
+            <input type="number" step="0.1" name="TDS_mg_L" class="form-control" value="250.0" required>
+          </div>
+          <div class="col-md-6">
+            <label>Water_Temperature_C (Safe: 10 – 34)</label>
+            <input type="number" step="0.1" name="Water_Temperature_C" class="form-control" value="27.5" required>
+          </div>
+        </div>
+
+        <div class="row g-2 mb-3">
+          <div class="col-md-4">
+            <label>Latitude (Current Location)</label>
+            <input type="number" step="0.00001" name="Latitude" id="latBox" class="form-control" value="16.0850" required>
+          </div>
+          <div class="col-md-4">
+            <label>Longitude (Current Location)</label>
+            <input type="number" step="0.00001" name="Longitude" id="lonBox" class="form-control" value="80.1650" required>
+          </div>
+          <div class="col-md-4">
+            <label>Timestamp</label>
+            <input type="text" name="Timestamp" id="tsBox" class="form-control" readonly>
+          </div>
+        </div>
+
+        <div id="userGpsStatus" class="small text-muted mb-2">Detecting current GPS location...</div>
+        <button type="button" class="btn btn-outline-secondary btn-sm mb-3" onclick="locateMe()">📍 Access Current Location</button>
+        <button type="submit" class="btn btn-primary w-100 btn-lg fw-bold">Predict Water Clarity & Save to History</button>
+      </form>
+    </div>
+
+    <div class="card p-4 border-success mb-4">
+      <h5 class="fw-bold text-success mb-2">IOT Sensor — Dataset Upload & Prediction</h5>
+      <p class="small text-muted mb-3">Upload an IOT Sensor CSV dataset (<code>Water_Turbidity_NTU</code>, <code>Water_pH</code>, <code>TDS_mg_L</code>, <code>Water_Temperature_C</code>) to predict every row with graphs, TRUE/FALSE status, and history storage.</p>
+      <form action="{% url 'water_quality:predict_iot_dataset' %}" method="POST" enctype="multipart/form-data">
+        {% csrf_token %}
+        <div class="mb-3">
+          <label class="form-label small fw-bold">Select IOT Sensor CSV Dataset</label>
+          <input type="file" name="iot_csv_file" accept=".csv" class="form-control" required>
+        </div>
+        <div class="row g-2 mb-3">
+          <div class="col-md-6">
+            <label class="small">IOT Sensor Location Name</label>
+            <input type="text" name="iot_location_name" id="userIotLoc" class="form-control form-control-sm" value="Murukondapadu IOT Sensor Node">
+          </div>
+          <div class="col-md-3">
+            <label class="small">Latitude</label>
+            <input type="number" step="0.00001" name="iot_lat" id="userIotLat" class="form-control form-control-sm" value="16.0850">
+          </div>
+          <div class="col-md-3">
+            <label class="small">Longitude</label>
+            <input type="number" step="0.00001" name="iot_lon" id="userIotLon" class="form-control form-control-sm" value="80.1650">
+          </div>
+        </div>
+        <button type="submit" class="btn btn-success w-100 fw-bold">📊 Upload IOT Sensor Dataset & Predict</button>
+      </form>
+    </div>
+
+    <div class="card p-4 border-info">
+      <h5 class="fw-bold text-primary mb-2">IOT Sensor — ThingSpeak Cloud Dataset Prediction</h5>
+      <p class="small text-muted mb-3">Fetch IOT Sensor dataset from ThingSpeak cloud (or cloud dataset fallback) after login and predict with graphs, feature values, and TRUE/FALSE results.</p>
+      <form action="{% url 'water_quality:predict_thingspeak' %}" method="POST">
+        {% csrf_token %}
+        <div class="row g-2 mb-3">
+          <div class="col-md-6">
+            <label class="small fw-bold">ThingSpeak Channel ID</label>
+            <input type="text" name="thingspeak_channel_id" class="form-control" placeholder="e.g., 12397">
+          </div>
+          <div class="col-md-6">
+            <label class="small fw-bold">Read API Key (optional for public channels)</label>
+            <input type="text" name="thingspeak_read_api_key" class="form-control" placeholder="Optional Read API Key">
+          </div>
+          <div class="col-md-3">
+            <label class="small">Turbidity Field</label>
+            <input type="text" name="turbidity_field" class="form-control" value="field1">
+          </div>
+          <div class="col-md-3">
+            <label class="small">pH Field</label>
+            <input type="text" name="ph_field" class="form-control" value="field2">
+          </div>
+          <div class="col-md-3">
+            <label class="small">TDS Field</label>
+            <input type="text" name="tds_field" class="form-control" value="field3">
+          </div>
+          <div class="col-md-3">
+            <label class="small">Temp Field</label>
+            <input type="text" name="temp_field" class="form-control" value="field4">
+          </div>
+          <div class="col-md-6">
+            <label class="small">IOT Sensor Location Name</label>
+            <input type="text" name="ts_location_name" class="form-control" value="Murukondapadu IOT Sensor">
+          </div>
+          <div class="col-md-3">
+            <label class="small">Records to Fetch</label>
+            <input type="number" name="thingspeak_results" class="form-control" value="6" min="1" max="30">
+          </div>
+          <div class="col-md-3">
+            <label class="small">Area Type</label>
+            <select name="ts_area_type" class="form-select">
+              <option value="Village">Village</option>
+              <option value="District">District</option>
+              <option value="Lake">Lake</option>
+              <option value="State">State</option>
+            </select>
+          </div>
+          <div class="col-md-4">
+            <label class="small">District</label>
+            <input type="text" name="ts_district_name" class="form-control" value="Bapatla">
+          </div>
+          <div class="col-md-4">
+            <label class="small">State</label>
+            <input type="text" name="ts_state_name" class="form-control" value="Andhra Pradesh">
+          </div>
+          <div class="col-md-2">
+            <label class="small">Latitude</label>
+            <input type="number" step="0.00001" name="ts_lat" class="form-control" value="16.0850">
+          </div>
+          <div class="col-md-2">
+            <label class="small">Longitude</label>
+            <input type="number" step="0.00001" name="ts_lon" class="form-control" value="80.1650">
+          </div>
+        </div>
+        <button type="submit" class="btn btn-info text-white fw-bold w-100">📡 Fetch IOT Sensor (ThingSpeak Cloud) & Predict</button>
+      </form>
+    </div>
+  </div>
+
+  <div class="col-lg-5">
+    {% if latest_iot %}
+    <div class="card p-4 mb-4 border-primary">
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <h6 class="fw-bold text-primary mb-0">Latest IoT Sensor Status</h6>
+        <span class="badge {% if latest_iot.clarity_valid %}badge-clear{% else %}badge-turbid{% endif %}">
+          {% if latest_iot.clarity_valid %}TRUE ({{ latest_iot.clarity_level }}){% else %}FALSE ({{ latest_iot.clarity_level }}){% endif %}
+        </span>
+      </div>
+      <div class="small text-muted mb-2">{{ latest_iot.location_name }} • {{ latest_iot.timestamp }}</div>
+      <div class="row g-2 text-center small">
+        <div class="col-3"><div class="p-2 bg-light rounded"><strong>{{ latest_iot.water_turbidity_ntu }}</strong><br>NTU</div></div>
+        <div class="col-3"><div class="p-2 bg-light rounded"><strong>{{ latest_iot.water_ph }}</strong><br>pH</div></div>
+        <div class="col-3"><div class="p-2 bg-light rounded"><strong>{{ latest_iot.tds_mg_l }}</strong><br>TDS</div></div>
+        <div class="col-3"><div class="p-2 bg-light rounded"><strong>{{ latest_iot.water_temperature_c }}°C</strong><br>Temp</div></div>
+      </div>
+    </div>
+    {% endif %}
+
+    <div class="card p-4">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <h5 class="fw-bold mb-0">Recent User Predictions (History)</h5>
+        <a href="{% url 'water_quality:history' %}" class="btn btn-sm btn-outline-primary">Full History</a>
+      </div>
+      {% for h in history %}
+        <div class="border-bottom py-2 small">
+          <strong>{{ h.location_name }}</strong> ({{ h.area_type }}, {{ h.state_name }})<br>
+          <img src="{{ h.image_url }}" style="width:52px;height:36px;object-fit:cover;border-radius:4px;margin-right:6px;" class="border"> <span class="text-primary">Water_Image: {{ h.Water_Image }}</span> <span class="text-muted">• {{ h.source_type }}</span><br>
+          Turbidity: {{ h.Water_Turbidity_NTU }} | pH: {{ h.Water_pH }} | TDS: {{ h.TDS_mg_L }} | Temp: {{ h.Water_Temperature_C }}
+          <span class="badge {% if h.clarity_valid %}badge-clear{% else %}badge-turbid{% endif %} float-end">
+            {% if h.clarity_valid %}TRUE{% else %}FALSE{% endif %}
+          </span>
+        </div>
+      {% empty %}
+        <p class="text-muted small">No predictions yet.</p>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{% static 'js/ip_webcam.js' %}" defer></script>
+<script>
+document.getElementById("tsBox").value = new Date().toISOString().slice(0, 19).replace("T", " ");
+document.getElementById("userWaterImage").addEventListener("change", function(e) {
+  if (e.target.files && e.target.files[0]) {
+    const fileObj = e.target.files[0];
+    document.getElementById("uploadMsg").innerText = "Auto-saving uploaded image to History...";
+    const fd = new FormData();
+    fd.append("Water_Image", fileObj);
+    fd.append("Latitude", document.getElementById("latBox").value);
+    fd.append("Longitude", document.getElementById("lonBox").value);
+    fd.append("location_name", document.getElementById("userLocName").value);
+    fd.append("district_name", document.getElementById("userDistName").value);
+    fd.append("state_name", document.getElementById("userStateName").value);
+    fetch("{% url 'water_quality:auto_save_image' %}", {
+      method: "POST",
+      headers: { "X-CSRFToken": getCsrfToken() },
+      body: fd
+    })
+      .then(r => r.json().then(res => {
+        if (!r.ok || res.status !== "success") {
+          throw new Error(res.message || "The selected image could not be saved.");
+        }
+        return res;
+      }))
+      .then(res => {
+        if (res.status === "success") {
+          document.getElementById("user_pre_saved_image").value = res.filename;
+          document.getElementById("uploadMsg").innerText = "Saved to History: " + res.filename + " (" + res.subject + ")";
+        }
+      })
+      .catch(error => {
+        document.getElementById("uploadMsg").className = "text-danger small mt-1";
+        document.getElementById("uploadMsg").innerText = error.message || "Image save failed. It will be validated again when submitted.";
+      });
+  }
+});
+function startCam() {
+  navigator.mediaDevices.getUserMedia({ video: true })
+    .then(s => { document.getElementById("webcam").srcObject = s; })
+    .catch(e => alert("Camera error: " + e));
+}
+function snapPhoto() {
+  const v = document.getElementById("webcam");
+  const c = document.getElementById("canvas");
+  c.getContext("2d").drawImage(v, 0, 0, c.width, c.height);
+  const dataUrl = c.toDataURL("image/png");
+  document.getElementById("webcam_image_data").value = dataUrl;
+  document.getElementById("snapMsg").innerText = "Auto-saving captured image to History...";
+  const fd = new FormData();
+  fd.append("webcam_image_data", dataUrl);
+  fd.append("Latitude", document.getElementById("latBox").value);
+  fd.append("Longitude", document.getElementById("lonBox").value);
+  fd.append("location_name", document.getElementById("userLocName").value);
+  fd.append("district_name", document.getElementById("userDistName").value);
+  fd.append("state_name", document.getElementById("userStateName").value);
+  fetch("{% url 'water_quality:auto_save_image' %}", {
+    method: "POST",
+    headers: { "X-CSRFToken": getCsrfToken() },
+    body: fd
+  })
+    .then(r => r.json())
+    .then(res => {
+      if (res.status === "success") {
+        document.getElementById("user_pre_saved_image").value = res.filename;
+        document.getElementById("webcam_image_data").value = "";
+        document.getElementById("snapMsg").innerText = "Captured & Saved to History: " + res.filename;
+      }
+    })
+    .catch(() => {
+      document.getElementById("snapMsg").innerText = "Captured! Will save to History on submit.";
+    });
+}
+function locateMe() {
+  const statusEl = document.getElementById("userGpsStatus");
+  if (navigator.geolocation) {
+    statusEl.innerText = "Accessing current GPS location...";
+    navigator.geolocation.getCurrentPosition(p => {
+      const lat = p.coords.latitude.toFixed(5);
+      const lon = p.coords.longitude.toFixed(5);
+      document.getElementById("latBox").value = lat;
+      document.getElementById("lonBox").value = lon;
+      if (document.getElementById("userIotLat")) document.getElementById("userIotLat").value = lat;
+      if (document.getElementById("userIotLon")) document.getElementById("userIotLon").value = lon;
+      statusEl.innerHTML = `<span class="text-success fw-semibold">Current Location Accessed: Lat ${lat}, Lon ${lon}</span>`;
+    }, e => {
+      statusEl.innerHTML = `<span class="text-warning">GPS fallback active (16.0850, 80.1650): ${e.message}</span>`;
+    });
+  }
+}
+locateMe();
+</script>
+{% endblock %}

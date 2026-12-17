@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card p-4">
+  <h3 class="fw-bold mb-3">About AquaVision AI</h3>
+  <p>AquaVision AI evaluates water clarity using optical image inspection, sensor readings, Min–Max safe thresholds, root-cause reasoning, interactive graphs, treatment planning, and All-in-One GPS mapping.</p>
+  <h5 class="fw-bold mt-3">Safe Min & Max Reference Ranges</h5>
+  <table class="table table-bordered w-auto">
+    <thead class="table-light">
+      <tr><th>Parameter</th><th>Min Safe</th><th>Max Safe</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>Water_Turbidity_NTU</td><td>{{ safe_ranges.turbidity.min }} NTU</td><td>{{ safe_ranges.turbidity.max }} NTU</td></tr>
+      <tr><td>Water_pH</td><td>{{ safe_ranges.ph.min }}</td><td>{{ safe_ranges.ph.max }}</td></tr>
+      <tr><td>TDS_mg_L</td><td>{{ safe_ranges.tds.min }} mg/L</td><td>{{ safe_ranges.tds.max }} mg/L</td></tr>
+      <tr><td>Water_Temperature_C</td><td>{{ safe_ranges.temp.min }} °C</td><td>{{ safe_ranges.temp.max }} °C</td></tr>
+    </tbody>
+  </table>
+</div>
+{% endblock %}

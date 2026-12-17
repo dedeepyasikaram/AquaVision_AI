@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card p-4">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h3 class="fw-bold mb-0">Prediction History (Captured & Uploaded Images, IOT Sensor & Suggestions)</h3>
+    <div class="d-flex gap-2">
+      <a href="{% url 'water_quality:history' %}?scope=all" class="btn btn-sm {% if scope != 'mine' %}btn-primary{% else %}btn-outline-primary{% endif %}">All Records</a>
+      <a href="{% url 'water_quality:history' %}?scope=mine" class="btn btn-sm {% if scope == 'mine' %}btn-primary{% else %}btn-outline-primary{% endif %}">My Predictions</a>
+      <a href="{% url 'water_quality:mapping' %}" class="btn btn-sm btn-outline-success">View All on GPS Map</a>
+    </div>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-bordered table-hover align-middle small">
+      <thead class="table-primary">
+        <tr>
+          <th>Captured / Uploaded Image</th>
+          <th>Location & Area</th>
+          <th>Sensor Values</th>
+          <th>GPS & Time</th>
+          <th>Prediction</th>
+          <th>Reason & Suggestions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in rows %}
+        <tr>
+          <td style="min-width: 150px;">
+            <a href="{{ r.image_url }}" target="_blank">
+              <img src="{{ r.image_url }}" alt="{{ r.Water_Image }}"
+                   class="img-thumbnail mb-1" style="width: 130px; height: 85px; object-fit: cover;">
+            </a>
+            <div class="fw-bold">{{ r.image_subject_name }}</div>
+            <div class="text-muted">{{ r.Water_Image }}</div>
+            <span class="badge bg-info text-dark mt-1">{{ r.source_type }}</span>
+          </td>
+          <td>
+            <strong>{{ r.location_name }}</strong> <span class="badge bg-secondary">{{ r.area_type }}</span><br>
+            {{ r.village_street }}, {{ r.district_name }}, {{ r.state_name }}
+          </td>
+          <td style="min-width: 155px;">
+            <div><strong>Turbidity:</strong> {{ r.Water_Turbidity_NTU }} NTU</div>
+            <div><strong>pH:</strong> {{ r.Water_pH }}</div>
+            <div><strong>TDS:</strong> {{ r.TDS_mg_L }} mg/L</div>
+            <div><strong>Temp:</strong> {{ r.Water_Temperature_C }} °C</div>
+            <div><strong>Score:</strong> {{ r.clarity_score }}%</div>
+            <div><strong>Confidence:</strong> {{ r.confidence_score }}%</div>
+          </td>
+          <td>
+            {{ r.Latitude }}, {{ r.Longitude }}<br>
+            <span class="text-muted">{{ r.Timestamp }}</span>
+          </td>
+          <td>
+            <span class="badge {% if r.clarity_valid == 1 %}badge-clear{% elif r.clarity_level == 'Moderate' %}badge-moderate{% else %}badge-turbid{% endif %}">
+              {% if r.clarity_valid == 1 %}TRUE{% else %}FALSE ({{ r.clarity_level }}){% endif %}
+            </span>
+          </td>
+          <td style="max-width: 320px;">
+            <div class="fw-semibold mb-1">{{ r.failure_reason }}</div>
+            <div class="p-2 bg-light rounded border text-dark" style="white-space: pre-line;">{{ r.treatment_plan }}</div>
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="6" class="text-center text-muted py-4">No prediction records found.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
